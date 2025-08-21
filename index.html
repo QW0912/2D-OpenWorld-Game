@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>2D Open World Game</title>
+<style>
+body { margin:0; overflow:hidden; font-family:Arial; background:#000; color:#fff;}
+#loginScreen, #newUserScreen, #charSelectScreen, #storeScreen { position:absolute; top:0; left:0; right:0; bottom:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+input, select, button { font-size:18px; margin:5px; padding:8px;}
+#gameCanvas { display:none; background:skyblue;}
+#infoBar { position:absolute; top:0; right:0; background:rgba(0,0,0,0.5); padding:10px; font-size:16px; color:white; }
+</style>
+</head>
+<body>
+
+<!-- شاشة الدخول -->
+<div id="loginScreen">
+  <div style="font-size:40px; margin-bottom:20px;">555</div>
+  <input type="password" id="password" placeholder="أدخل الباسورد">
+  <button onclick="checkPassword()">ادخل</button>
+</div>
+
+<!-- شاشة جديد/قديم -->
+<div id="newUserScreen" style="display:none;">
+  <div style="font-size:30px; margin-bottom:20px;">هل أنت جديد؟</div>
+  <button onclick="newUser()">نعم</button>
+  <button onclick="existingUser()">لا</button>
+  <div id="userCodeContainer" style="margin-top:20px; display:none;">
+    <input type="text" id="userCode" readonly style="width:200px; text-align:center;">
+    <button onclick="startCharSelect()">ابدأ!</button>
+  </div>
+  <div id="enterCodeContainer" style="margin-top:20px; display:none;">
+    <input type="text" id="existingCode" placeholder="ادخل كودك">
+    <button onclick="loadExistingUser()">ابدأ!</button>
+  </div>
+</div>
+
+<!-- شاشة اختيار الشخصية -->
+<div id="charSelectScreen" style="display:none;">
+  <div style="font-size:30px; margin-bottom:10px;">اختر شخصيتك</div>
+  <select id="genderSelect">
+    <option value="male">ولد</option>
+    <option value="female">بنت</option>
+  </select>
+  <select id="skinSelect">
+    <option value="#f5c49f">فاتح</option>
+    <option value="#d19b6b">متوسط</option>
+    <option value="#8d5524">غامق</option>
+  </select>
+  <input type="text" id="playerName" placeholder="ادخل اسمك">
+  <button onclick="startGame()">ابدأ اللعبة</button>
+</div>
+
+<!-- شاشة المتجر -->
+<div id="storeScreen" style="display:none;">
+  <div style="font-size:30px; margin-bottom:10px;">المتجر</div>
+  <div id="storeItems"></div>
+  <button onclick="closeStore()">خروج</button>
+</div>
+
+<!-- لوحة معلومات -->
+<div id="infoBar">
+الاسم: <span id="infoName"></span> | الفلوس: <span id="money">0</span> | الدم: <span id="health">100</span> | الساعة: <span id="clock">10:00AM</span> | 
+<button onclick="openStore()">المتجر</button> | 
+<button onclick="toggleWeapon()">السلاح</button>
+</div>
+
+<canvas id="gameCanvas" width="800" height="600"></canvas>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+// بيانات اللاعب
+let player = {x:100, y:100, size:20, speed:3, inWater:false, inCar:false, gender:'male', skin:'#f5c49f', clothes:'#f5c49f', name:'', money:0, weapons:[], food:[], health:100, hasWeapon:false};
+let currentCode = '';
+
+// سيارات
+let cars = [{x:300, y:400, w:40, h:20, speed:0, occupied:false}];
+
+// مباني، متجر، بحر
+let buildings = [{x:500,y:300,w:60,h:60},{x:650,y:150,w:60,h:60}];
+let storePos = {x:600,y:400,w:50,h:50};
+let water = {x:0,y:300,w:200,h:300};
+
+// مهمات 100
+let missions = [];
+for(let i=0;i<100;i++){
+  missions.push({x:Math.random()*700+50, y:Math.random()*500, done:false, reward:Math.floor(Math.random()*50+10)});
+}
+
+// NPCs
+let npcs = [];
+for(let i=0;i<10;i++){
+  npcs.push({x:Math.random()*700+50, y:Math.random()*500, size:20, health:5, textTimer:0});
+}
+
+// الوقت
+let minutes=0;
+
+// ضغطات الكيبورد
+let keys = {};
+document.addEventListener("keydown", e=>keys[e.key]=true);
+document.addEventListener("keyup", e=>keys[e.key]=false);
+
+// شاشة الدخول
+function checkPassword(){
+  const pass = document.getElementById("password").value;
+  if(pass==='2004129'){
+    document.getElementById("loginScreen").style.display='none';
+    document.getElementById("newUserScreen").style.display='flex';
+  } else alert('الباسورد خطأ!');
+}
+
+// جديد أو قديم
+function newUser(){
+  currentCode = 'CODE'+Math.floor(Math.random()*100000);
+  document.getElementById("userCode").value = currentCode;
+  document.getElementById("userCodeContainer").style.display='block';
+  document.getElementById("enterCodeContainer").style.display='none';
+}
+
+function existingUser(){
+  document.getElementById("enterCodeContainer").style.display='block';
+  document.getElementById("userCodeContainer").style.display='none';
+}
+
+// يبدأ اختيار الشخصية
+function startCharSelect(){
+  document.getElementById("newUserScreen").style.display='none';
+  document.getElementById("charSelectScreen").style.display='flex';
+}
+
+// تحميل مستخدم قديم
+function loadExistingUser(){
+  currentCode = document.getElementById("existingCode").value;
+  document.getElementById("newUserScreen").style.display='none';
+  document.getElementById("charSelectScreen").style.display='flex';
+}
+
+// يبدأ اللعبة
+function startGame(){
+  player.gender = document.getElementById("genderSelect").value;
+  player.skin = document.getElementById("skinSelect").value;
+  player.clothes = player.skin;
+  player.name = document.getElementById("playerName").value || 'لاعب';
+  document.getElementById("infoName").innerText = player.name;
+  document.getElementById("gameCanvas").style.display='block';
+  document.getElementById("charSelectScreen").style.display='none';
+  requestAnimationFrame(gameLoop);
+}
+
+// المتجر
+const storeItemsList = [
+  {name:'سلاح', type:'weapon', price:100},
+  {name:'قبعة', type:'clothes', color:'#ff0000', price:50},
+  {name:'قميص', type:'clothes', color:'#00ff00', price:50},
+  {name:'أكل', type:'food', price:20}
+];
+
+function openStore(){
+  document.getElementById("storeScreen").style.display='flex';
+  const container = document.getElementById("storeItems");
+  container.innerHTML='';
+  storeItemsList.forEach((item,i)=>{
+    const btn = document.createElement('button');
+    btn.innerText = item.name+' - '+item.price+' فلوس';
+    btn.onclick = ()=>{
+      if(player.money>=item.price){
+        player.money-=item.price;
+        document.getElementById("money").innerText = player.money;
+        if(item.type==='weapon') player.weapons.push(item.name);
+        if(item.type==='clothes') player.clothes=item.color;
+        if(item.type==='food') player.food.push(item.name);
+      } else alert('ما عندك فلوس كافية!');
+    }
+    container.appendChild(btn);
+  });
+}
+
+function closeStore(){
+  document.getElementById("storeScreen").style.display='none';
+}
+
+function toggleWeapon(){
+  if(player.weapons.length>0) player.hasWeapon=!player.hasWeapon;
+  else alert("ما عندك أي سلاح!");
+}
+
+// تحديث اللعبة
+let lastEatTime = 0;
+function update(){
+  let spd = player.inWater?1.5:player.speed;
+  if(!player.inCar){
+    if(keys["ArrowUp"]||keys["w"]) player.y-=spd;
+    if(keys["ArrowDown"]||keys["s"]) player.y+=spd;
+    if(keys["ArrowLeft"]||keys["a"]) player.x-=spd;
+    if(keys["ArrowRight"]||keys["d"]) player.x+=spd;
+  }
+
+  // ركوب السيارة
+  if(keys["e"]){
+    for(let car of cars){
+      if(!player.inCar && !car.occupied &&
+        player.x<car.x+car.w && player.x+player.size>car.x &&
+        player.y<car.y+car.h && player.y+player.size>car.y){
+          player.inCar=true; car.occupied=true; keys["e"]=false;
+      } else if(player.inCar && car.occupied){
+        player.inCar=false; car.occupied=false; keys["e"]=false;
+      }
+    }
+  }
+
+  // قيادة السيارة
+  for(let car of cars){
+    if(car.occupied){
+      let carSpd = 5;
+      if(keys["ArrowUp"]||keys["w"]) car.y -= carSpd;
+      if(keys["ArrowDown"]||keys["s"]) car.y += carSpd;
+      if(keys["ArrowLeft"]||keys["a"]) car.x -= carSpd;
+      if(keys["ArrowRight"]||keys["d"]) car.x += carSpd;
+      player.x = car.x+car.w/4;
+      player.y = car.y+car.h/4;
+    }
+  }
+
+  // البحر
+  player.inWater = (player.x<water.x+water.w && player.y>water.y);
+
+  // المهام
+  for(let m of missions){
+    if(!m.done &&
+       player.x<m.x+20 && player.x+player.size>m.x &&
+       player.y<m.y+20 && player.y+player.size>m.y){
+         m.done=true;
+         player.money+=m.reward;
+         document.getElementById("money").innerText=player.money;
+         alert("مهمة مكتملة! ربح "+m.reward+" فلوس");
+    }
+  }
+
+  // NPCs حركة عشوائية
+  npcs.forEach(npc=>{
+    npc.x += (Math.random()-0.5)*2;
+    npc.y += (Math.random()-0.5)*2;
+    npc.textTimer--;
+    if(npc.textTimer<0 && Math.random()<0.01){ npc.textTimer=60; npc.text="يسولف شي"; }
+    // إذا ضرب NPC
+    if(player.hasWeapon){
+      if(keys[" "]){ // مفتاح الفراغ لإطلاق النار
+        if(player.x<npc.x+npc.size && player.x+player.size>npc.x &&
+           player.y<npc.y+npc.size && player.y+player.size>npc.y){
+             npc.health--;
+             if(npc.health<=0) npcs = npcs.filter(n=>n!==npc);
+        }
+      }
+    } else {
+      // NPC يهاجم فقط إذا ضربته مسبقاً (مبسط)
+    }
+  });
+
+  // نقص الدم إذا لم تأكل 48 دقيقة
+  if(minutes - lastEatTime >= 48) player.health -= 0.05;
+  if(player.health<0) player.health=0;
+  document.getElementById("health").innerText=Math.floor(player.health);
+
+  // الوقت
+  minutes++;
+  if(minutes>=60) minutes=0;
+}
+
+// رسم اللعبة
+function draw(){
+  // صباح/ليل
+  let hour = 10+Math.floor(minutes);
+  let isNight = hour>=18||hour<6;
+  ctx.fillStyle=isNight?'#0a0a2a':'#87CEEB'; // سماء
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // بحر
+  ctx.fillStyle="blue";
+  ctx.fillRect(water.x,water.y,water.w,water.h);
+
+  // شوارع
+  ctx.fillStyle="gray";
+  ctx.fillRect(0,200,800,100);
+  ctx.fillRect(200,0,100,600);
+
+  // أعمدة ضوء
+  ctx.fillStyle="yellow";
+  for(let i=0;i<8;i++){
+    ctx.fillRect(150+i*80,180,5,50);
+  }
+
+  // مباني
+  ctx.fillStyle="brown";
+  for(let b of buildings) ctx.fillRect(b.x,b.y,b.w,b.h);
+
+  // متجر
+  ctx.fillStyle="green";
+  ctx.fillRect(storePos.x, storePos.y, storePos.w, storePos.h);
+
+  // سيارات
+  ctx.fillStyle="black";
+  for(let car of cars) ctx.fillRect(car.x,car.y,car.w,car.h);
+
+  // اللاعب
+  ctx.fillStyle=player.clothes;
+  if(!player.inCar) ctx.fillRect(player.x,player.y,player.size,player.size);
+
+  // NPCs
+  ctx.fillStyle="red";
+  npcs.forEach(npc=>{
+    ctx.fillRect(npc.x,npc.y,npc.size,npc.size);
+    if(npc.textTimer>0){
+      ctx.fillStyle="white";
+      ctx.fillText(npc.text,npc.x,npc.y-5);
+      ctx.fillStyle="red";
+    }
+  });
+
+  // مهمات
+  for(let m of missions){
+    ctx.fillStyle=m.done?'green':'yellow';
+    ctx.fillRect(m.x,m.y,20,20);
+  }
+
+  // ساعة
+  let displayHour = (10+Math.floor(minutes))%24;
+  document.getElementById("clock").innerText = displayHour+":00";
+}
+
+function gameLoop(){
+  update();
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+</script>
+</body>
+</html>
